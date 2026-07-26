@@ -80,7 +80,11 @@ export default function Login({ onLogin }) {
 
           <div className="login-footer">
             <p>Prefer LinkedIn?</p>
-            <button type="button" className="btn btn-secondary link-button" onClick={() => window.open('https://www.linkedin.com/login', '_blank')}>
+            <button
+              type="button"
+              className="btn btn-secondary link-button"
+              onClick={() => onLogin({ email: 'linkedin-user@linkedin.com', provider: 'linkedin' })}
+            >
               <Link2 size={16} /> Continue with LinkedIn
             </button>
           </div>

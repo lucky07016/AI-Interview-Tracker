@@ -101,7 +101,7 @@ export default function App() {
           </button>
         </div>
         <p className="app-subtitle" style={{ marginTop: '0.75rem' }}>
-          Signed in as <strong>{user.email}</strong>
+          Signed in as <strong>{user.provider === 'linkedin' ? 'LinkedIn' : user.email}</strong>
         </p>
       </header>
 
