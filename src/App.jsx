@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Terminal, Cpu, Settings as SettingsIcon, LayoutDashboard, LogOut } from 'lucide-react';
+import { Terminal, Cpu, Settings as SettingsIcon, LayoutDashboard, LogOut, Loader } from 'lucide-react';
+import { handleLinkedInCallback } from './lib/linkedinAuth';
 import Tabs from './components/Tabs';
 import TrackerDashboard from './components/TrackerDashboard';
 import InteractiveSandbox from './components/InteractiveSandbox';
@@ -13,8 +14,11 @@ export default function App() {
   const [useFallback, setUseFallback] = useState(false);
   const [model, setModel] = useState('gemini-2.0-flash');
   const [user, setUser] = useState(null);
+  const [oauthLoading, setOauthLoading] = useState(false);
+  const [oauthError, setOauthError] = useState('');
 
-  // Load API key, selected model, and login status from session storage on mount
+  // Load API key, selected model, and login status from session storage on mount.
+  // Also handle the LinkedIn OAuth callback if ?code= is present in the URL.
   useEffect(() => {
     const cachedKey = sessionStorage.getItem('GEMINI_API_KEY') || '';
     const cachedModel = sessionStorage.getItem('AI_MODEL') || 'gemini-2.0-flash';
@@ -26,6 +30,7 @@ export default function App() {
     if (storedUser) {
       try {
         setUser(JSON.parse(storedUser));
+        return; // Already logged in — no need to check OAuth params
       } catch (error) {
         console.warn('Unable to restore user session', error);
       }
@@ -34,6 +39,39 @@ export default function App() {
     // If no key cached, default to using local fallback heuristics
     if (!cachedKey) {
       setUseFallback(true);
+    }
+
+    // Detect LinkedIn OAuth callback (?code=...&state=...)
+    const urlParams = new URLSearchParams(window.location.search);
+    const code = urlParams.get('code');
+    const state = urlParams.get('state');
+    const oauthError = urlParams.get('error');
+
+    if (oauthError) {
+      const desc = urlParams.get('error_description') || 'LinkedIn login was cancelled or failed.';
+      setOauthError(desc);
+      // Clean the URL
+      window.history.replaceState({}, document.title, window.location.pathname);
+      return;
+    }
+
+    if (code && state) {
+      setOauthLoading(true);
+      // Clean the URL immediately so refreshing doesn't re-trigger the flow
+      window.history.replaceState({}, document.title, window.location.pathname);
+
+      handleLinkedInCallback(code, state)
+        .then((userData) => {
+          setUser(userData);
+          sessionStorage.setItem('AIT_USER', JSON.stringify(userData));
+        })
+        .catch((err) => {
+          console.error('LinkedIn callback error:', err);
+          setOauthError(err.message || 'LinkedIn login failed. Please try again.');
+        })
+        .finally(() => {
+          setOauthLoading(false);
+        });
     }
   }, []);
 
@@ -78,8 +116,23 @@ export default function App() {
     }
   };
 
+  // Show branded loading screen while processing the LinkedIn OAuth callback
+  if (oauthLoading) {
+    return (
+      <div className="login-screen">
+        <div className="login-card glass-card" style={{ textAlign: 'center', gap: '1.5rem', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <Loader size={40} className="spin-icon" style={{ color: 'var(--accent)' }} />
+          <div>
+            <h1 style={{ fontSize: '1.25rem' }}>Signing you in with LinkedIn…</h1>
+            <p style={{ marginTop: '0.5rem', color: 'var(--text-dark)' }}>Verifying your credentials, please wait.</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!user) {
-    return <Login onLogin={handleLogin} />;
+    return <Login onLogin={handleLogin} oauthError={oauthError} />;
   }
 
   return (
@@ -101,7 +154,12 @@ export default function App() {
           </button>
         </div>
         <p className="app-subtitle" style={{ marginTop: '0.75rem' }}>
-          Signed in as <strong>{user.provider === 'linkedin' ? 'LinkedIn' : user.email}</strong>
+          Signed in as{' '}
+          <strong>
+            {user.provider === 'linkedin'
+              ? (user.name ? `${user.name} (LinkedIn)` : 'LinkedIn User')
+              : user.email}
+          </strong>
         </p>
       </header>
 

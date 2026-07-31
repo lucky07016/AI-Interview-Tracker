@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { LogIn, Mail, Lock, Link2 } from 'lucide-react';
+import { LogIn, Mail, Lock, Link2, Loader } from 'lucide-react';
+import { initiateLinkedInLogin } from '../lib/linkedinAuth';
 
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, oauthError }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [linkedinLoading, setLinkedinLoading] = useState(false);
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -20,6 +22,18 @@ export default function Login({ onLogin }) {
 
     setError('');
     onLogin({ email: trimmedEmail });
+  };
+
+  const handleLinkedIn = async () => {
+    setError('');
+    setLinkedinLoading(true);
+    try {
+      await initiateLinkedInLogin();
+      // Page redirects to LinkedIn — execution stops here
+    } catch (err) {
+      setError(err.message || 'Failed to start LinkedIn login. Please try again.');
+      setLinkedinLoading(false);
+    }
   };
 
   return (
@@ -72,6 +86,12 @@ export default function Login({ onLogin }) {
             </div>
           </div>
 
+          {oauthError && (
+            <div className="alert-box alert-danger">
+              <strong>LinkedIn login failed:</strong> {oauthError}
+            </div>
+          )}
+
           {error && <div className="alert-box alert-danger">{error}</div>}
 
           <button type="submit" className="btn btn-primary">
@@ -81,11 +101,21 @@ export default function Login({ onLogin }) {
           <div className="login-footer">
             <p>Prefer LinkedIn?</p>
             <button
+              id="linkedinLoginBtn"
               type="button"
               className="btn btn-secondary link-button"
-              onClick={() => onLogin({ email: 'linkedin-user@linkedin.com', provider: 'linkedin' })}
+              onClick={handleLinkedIn}
+              disabled={linkedinLoading}
             >
-              <Link2 size={16} /> Continue with LinkedIn
+              {linkedinLoading ? (
+                <>
+                  <Loader size={16} className="spin-icon" /> Redirecting to LinkedIn…
+                </>
+              ) : (
+                <>
+                  <Link2 size={16} /> Continue with LinkedIn
+                </>
+              )}
             </button>
           </div>
         </form>
